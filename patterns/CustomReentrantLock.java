@@ -41,13 +41,13 @@ class ReentrantLock1 {
     }
 }
 
-class ReentrantLock2 {
+class FIFOReentrantLock {
     private final AtomicBoolean locked;
     private final Queue<Thread> waitingThreads;
     private Thread owner;
     private int holdCount;
 
-    public ReentrantLock2() {
+    public FIFOReentrantLock() {
         locked = new AtomicBoolean(false);
         waitingThreads = new ConcurrentLinkedQueue<>();
         owner = null;
