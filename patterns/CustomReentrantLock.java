@@ -44,7 +44,7 @@ class ReentrantLock1 {
 class FIFOReentrantLock {
     private final AtomicBoolean locked;
     private final Queue<Thread> waitingThreads;
-    private Thread owner;
+    private volatile Thread owner;
     private int holdCount;
 
     public FIFOReentrantLock() {
@@ -54,19 +54,46 @@ class FIFOReentrantLock {
         holdCount = 0;
     }
 
-    public void lock() {
+    private void acquire(boolean interruptible) throws InterruptedException {
         Thread currentThread = Thread.currentThread();
         if (owner == currentThread) {
             holdCount++;
             return;
         }
-        waitingThreads.add(currentThread);
+        boolean wasInterrupted = false;
+        waitingThreads.offer(currentThread);
         while (waitingThreads.peek() != currentThread || !locked.compareAndSet(false, true)) {
             LockSupport.park(this);
+            if (Thread.interrupted()) {
+                if (interruptible) {
+                    waitingThreads.remove(currentThread);
+                    LockSupport.unpark(waitingThreads.peek());
+                    throw new InterruptedException();
+                }
+                wasInterrupted = true;
+            }
         }
-        waitingThreads.remove();
+        waitingThreads.remove(currentThread);
         owner = currentThread;
         holdCount++;
+        if (wasInterrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public void lock() {
+        try {
+            acquire(false);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    public void lockInterruptibly() throws InterruptedException {
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
+        acquire(true);
     }
 
     public void unlock() {
@@ -76,7 +103,7 @@ class FIFOReentrantLock {
         holdCount--;
         if (holdCount == 0) {
             owner = null;
-            locked.set(false);
+            locked.getAndSet(false);
             LockSupport.unpark(waitingThreads.peek());
         }
     }
