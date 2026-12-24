@@ -9,12 +9,14 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 class SinglyLinkedList<T> {
     volatile Node<T> head;
 
     static class Node<T> {
-        volatile T data;
+        final T data;
         volatile Node<T> next;
 
         Node(T data) {
@@ -130,6 +132,59 @@ class SID {
     }
 }
 
+class SIDUsingLock {
+
+    private final ReentrantReadWriteLock rwl;
+    private final ReentrantReadWriteLock.ReadLock readLock;
+    private final ReentrantReadWriteLock.WriteLock writeLock;
+    private final ReentrantLock lock;
+    private final SinglyLinkedList<Integer> list;
+    public final Queue<String> logs;
+
+    public SIDUsingLock() {
+        rwl = new ReentrantReadWriteLock(true);
+        readLock = rwl.readLock();
+        writeLock = rwl.writeLock();
+        list = new SinglyLinkedList<>();
+        logs = new ConcurrentLinkedQueue<>();
+        lock = new ReentrantLock(true);
+    }
+
+    public void searcher(int x) throws InterruptedException {
+        readLock.lock();
+        try {
+            boolean found = list.search(x);
+            logs.add(x + " is present = " + found);
+        } finally {
+            readLock.unlock();
+        }
+    }
+
+    public void inserter(int x) throws InterruptedException {
+        lock.lock();
+        try {
+            readLock.lock();
+            try {
+                list.add(x);
+                logs.add(x + " is added to the list");
+            } finally {
+                readLock.unlock();
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    public void deleter(int x) throws InterruptedException {
+        writeLock.lock();
+        try {
+            boolean deleted = list.delete(x);
+            logs.add(x + " is deleted = " + deleted);
+        } finally {
+            writeLock.unlock();
+        }
+    }
+}
 
 public class SearchInsertDeleteProblem {
     public static void main(String[] args) throws InterruptedException {
